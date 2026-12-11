@@ -1,0 +1,98 @@
+"""Train, pick the threshold by cost, check drift, and write the report."""
+import json
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+from sklearn.metrics import average_precision_score, precision_recall_curve, roc_auc_score
+
+from .data import RAW, download, load, time_split
+from .drift import drift_table, psi
+from .model import FEATURES, baseline, gbm
+from .readme import put_results
+from .threshold import best_threshold, cost_at
+
+OUT = Path("results")
+
+
+def main(df=None, review_cost=5.0, write_readme=True):
+    OUT.mkdir(exist_ok=True)
+    if df is None:
+        download()
+        df = load(RAW)
+    tr, va, te = time_split(df)
+    X = lambda d: d[FEATURES]
+
+    base = baseline().fit(X(tr), tr["Class"])
+    model = gbm(tr["Class"]).fit(X(tr), tr["Class"])
+
+    pv, pt = model.predict_proba(X(va))[:, 1], model.predict_proba(X(te))[:, 1]
+    pb = base.predict_proba(X(te))[:, 1]
+    t, _, grid, costs = best_threshold(va["Class"], pv, va["Amount"], review_cost)
+
+    flag = pt >= t
+    y = te["Class"].to_numpy()
+    m = {
+        "rows": {"train": len(tr), "valid": len(va), "test": len(te)},
+        "fraud_rate_test": float(y.mean()),
+        "pr_auc": {"baseline_logreg": float(average_precision_score(y, pb)), "lightgbm": float(average_precision_score(y, pt))},
+        "roc_auc": {"baseline_logreg": float(roc_auc_score(y, pb)), "lightgbm": float(roc_auc_score(y, pt))},
+        "threshold": {"chosen_on_valid": t, "review_cost_gbp": review_cost},
+        "test_at_threshold": {
+            "alerts": int(flag.sum()),
+            "fraud_caught": int((flag & (y == 1)).sum()),
+            "fraud_total": int(y.sum()),
+            "precision": float((flag & (y == 1)).sum() / max(flag.sum(), 1)),
+            "recall": float((flag & (y == 1)).sum() / max(y.sum(), 1)),
+            "cost_gbp": cost_at(y, pt, t, te["Amount"], review_cost),
+            "cost_at_0_5_gbp": cost_at(y, pt, 0.5, te["Amount"], review_cost),
+            "cost_no_model_gbp": float(te.loc[te["Class"] == 1, "Amount"].sum()),
+        },
+        "score_psi_train_vs_test": psi(model.predict_proba(X(tr))[:, 1], pt),
+    }
+    drift = drift_table(tr, te, FEATURES)
+    drift.to_csv(OUT / "drift.csv", index=False)
+    (OUT / "metrics.json").write_text(json.dumps(m, indent=2))
+
+    fig, ax = plt.subplots(1, 2, figsize=(11, 4))
+    for name, p in [("Logistic regression", pb), ("LightGBM", pt)]:
+        pr, rc, _ = precision_recall_curve(y, p)
+        ax[0].plot(rc, pr, label=name)
+    ax[0].set(xlabel="Recall", ylabel="Precision", title="Precision-recall on the test period")
+    ax[0].legend()
+    ax[1].plot(grid, costs)
+    ax[1].axvline(t, ls="--", c="k")
+    ax[1].set(xlabel="Threshold", ylabel="Cost (GBP)", title="Validation cost by threshold")
+    fig.tight_layout()
+    fig.savefig(OUT / "curves.png", dpi=150)
+
+    T = m["test_at_threshold"]
+    report = f"""### Results (test period, last 20% of time)
+
+| | Logistic regression | LightGBM |
+|---|---:|---:|
+| PR-AUC | {m['pr_auc']['baseline_logreg']:.3f} | {m['pr_auc']['lightgbm']:.3f} |
+| ROC-AUC | {m['roc_auc']['baseline_logreg']:.3f} | {m['roc_auc']['lightgbm']:.3f} |
+
+Threshold chosen on the validation period by cost (£{review_cost:.0f} per review, missed fraud costs its amount): **{t:.2f}**.
+
+At that threshold on the test period: {T['alerts']} alerts, {T['fraud_caught']} of {T['fraud_total']} frauds caught (precision {T['precision']:.1%}, recall {T['recall']:.1%}).
+Cost **£{T['cost_gbp']:,.0f}** against £{T['cost_at_0_5_gbp']:,.0f} at a 0.5 threshold and £{T['cost_no_model_gbp']:,.0f} with no model.
+
+Score PSI, train vs test: **{m['score_psi_train_vs_test']:.3f}**. Most shifted features:
+
+{drift.head(5).to_markdown(index=False)}
+
+![curves](results/curves.png)
+"""
+    (OUT / "REPORT.md").write_text(report)
+    if write_readme:
+        put_results(report)
+    return m
+
+
+if __name__ == "__main__":
+    print(json.dumps(main(), indent=2))
