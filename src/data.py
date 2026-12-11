@@ -20,10 +20,13 @@ def download(path: Path = RAW) -> Path:
     if path.exists() and "Time" in pd.read_csv(path, nrows=0).columns:
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
-    url = "https://www.kaggle.com/api/v1/datasets/download/mlg-ulb/creditcardfraud"
+    url = "https://api.kaggle.com/v1/datasets/download/mlg-ulb/creditcardfraud"
     temporary_csv = path.with_suffix(".csv.part")
     try:
-        with TemporaryFile() as archive, requests.get(url, stream=True, timeout=(20, 120)) as response:
+        headers = {"Accept": "application/zip, */*", "User-Agent": "card-fraud-drift-detector/1.0"}
+        with TemporaryFile() as archive, requests.get(
+            url, headers=headers, stream=True, timeout=(20, 120)
+        ) as response:
             response.raise_for_status()
             for chunk in response.iter_content(chunk_size=1024 * 1024):
                 archive.write(chunk)
