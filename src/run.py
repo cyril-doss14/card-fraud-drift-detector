@@ -30,8 +30,11 @@ def main(df=None, review_cost=5.0, write_readme=True):
     model = gbm(tr["Class"]).fit(X(tr), tr["Class"])
 
     pv, pt = model.predict_proba(X(va))[:, 1], model.predict_proba(X(te))[:, 1]
-    pb = base.predict_proba(X(te))[:, 1]
-    t, _, grid, costs = best_threshold(va["Class"], pv, va["Amount"], review_cost)
+    pbv, pb = base.predict_proba(X(va))[:, 1], base.predict_proba(X(te))[:, 1]
+    t, gbm_valid_cost, grid, costs = best_threshold(va["Class"], pv, va["Amount"], review_cost)
+    tb, base_valid_cost, _, _ = best_threshold(va["Class"], pbv, va["Amount"], review_cost)
+    base_test_cost = cost_at(te["Class"], pb, tb, te["Amount"], review_cost)
+    selected = "logistic regression" if base_valid_cost < gbm_valid_cost else "LightGBM"
 
     flag = pt >= t
     y = te["Class"].to_numpy()
@@ -50,6 +53,13 @@ def main(df=None, review_cost=5.0, write_readme=True):
             "cost_gbp": cost_at(y, pt, t, te["Amount"], review_cost),
             "cost_at_0_5_gbp": cost_at(y, pt, 0.5, te["Amount"], review_cost),
             "cost_no_model_gbp": float(te.loc[te["Class"] == 1, "Amount"].sum()),
+        },
+        "policy_comparison": {
+            "selected_on_validation": selected,
+            "lightgbm_validation_cost": gbm_valid_cost,
+            "logreg_validation_cost": base_valid_cost,
+            "logreg_validation_threshold": tb,
+            "logreg_test_cost": base_test_cost,
         },
         "score_psi_train_vs_test": psi(model.predict_proba(X(tr))[:, 1], pt),
     }
@@ -77,10 +87,12 @@ def main(df=None, review_cost=5.0, write_readme=True):
 | PR-AUC | {m['pr_auc']['baseline_logreg']:.3f} | {m['pr_auc']['lightgbm']:.3f} |
 | ROC-AUC | {m['roc_auc']['baseline_logreg']:.3f} | {m['roc_auc']['lightgbm']:.3f} |
 
-Threshold chosen on the validation period by cost (£{review_cost:.0f} per review, missed fraud costs its amount): **{t:.2f}**.
+Threshold chosen on the validation period by cost ({review_cost:.0f} cost units per review, missed fraud costs its amount): **{t:.2f}**.
 
 At that threshold on the test period: {T['alerts']} alerts, {T['fraud_caught']} of {T['fraud_total']} frauds caught (precision {T['precision']:.1%}, recall {T['recall']:.1%}).
-Cost **£{T['cost_gbp']:,.0f}** against £{T['cost_at_0_5_gbp']:,.0f} at a 0.5 threshold and £{T['cost_no_model_gbp']:,.0f} with no model.
+Simulated test cost: **{T['cost_gbp']:,.0f}** at the tuned LightGBM threshold, **{T['cost_at_0_5_gbp']:,.0f}** at LightGBM's 0.5 threshold and **{T['cost_no_model_gbp']:,.0f}** without alerts.
+
+For a second cost baseline, logistic regression used the same validation-only threshold procedure. Its validation cost was {base_valid_cost:,.0f}, compared with {gbm_valid_cost:,.0f} for LightGBM. The validation rule selects **{selected}**. Logistic regression's tuned test cost was **{base_test_cost:,.0f}**. The reported costs come from the simulation.
 
 Score PSI, train vs test: **{m['score_psi_train_vs_test']:.3f}**. Most shifted features:
 

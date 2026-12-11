@@ -5,3 +5,4 @@ lightgbm>=4.3
 matplotlib>=3.8
 pytest>=8.0
 tabulate>=0.9
+requests>=2.31

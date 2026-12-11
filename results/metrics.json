@@ -1,0 +1,38 @@
+{
+  "rows": {
+    "train": 170884,
+    "valid": 56961,
+    "test": 56962
+  },
+  "fraud_rate_test": 0.001316667251852112,
+  "pr_auc": {
+    "baseline_logreg": 0.7437698102685204,
+    "lightgbm": 0.7766166607229632
+  },
+  "roc_auc": {
+    "baseline_logreg": 0.9820044415537235,
+    "lightgbm": 0.9083003146588852
+  },
+  "threshold": {
+    "chosen_on_valid": 0.02,
+    "review_cost_gbp": 5.0
+  },
+  "test_at_threshold": {
+    "alerts": 126,
+    "fraud_caught": 58,
+    "fraud_total": 75,
+    "precision": 0.4603174603174603,
+    "recall": 0.7733333333333333,
+    "cost_gbp": 3512.9100000000003,
+    "cost_at_0_5_gbp": 3241.1299999999997,
+    "cost_no_model_gbp": 7729.26
+  },
+  "policy_comparison": {
+    "selected_on_validation": "LightGBM",
+    "lightgbm_validation_cost": 4385.889999999999,
+    "logreg_validation_cost": 4944.09,
+    "logreg_validation_threshold": 0.99,
+    "logreg_test_cost": 3205.0499999999997
+  },
+  "score_psi_train_vs_test": 0.007893900470866964
+}

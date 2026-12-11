@@ -6,7 +6,7 @@ It builds on the PSI monitoring from my credit-risk scorecard work and applies i
 
 ## What it does
 
-1. **Data**: the public credit-card fraud dataset (284,807 transactions, 492 frauds) from OpenML, downloaded automatically.
+1. **Data**: the public credit-card fraud dataset (284,807 transactions, 492 frauds) from the ULB Kaggle archive, downloaded automatically with the original Time column.
 2. **Split by time**, never at random: train on the first 60% of the two days, choose the threshold on the next 20%, score on the last 20%.
 3. **Models**: a class-weighted logistic regression baseline and LightGBM with `scale_pos_weight` for the imbalance.
 4. **Threshold by cost**: every alert costs £5 of analyst time; every missed fraud costs its transaction amount. The threshold that minimises total cost on the validation period is used on the test period.
@@ -27,7 +27,33 @@ Outputs: `results/metrics.json`, `results/drift.csv`, `results/curves.png`, `res
 ## Results
 
 <!-- RESULTS:START -->
-_Run `make run` to fill this section with the numbers from your machine._
+### Results (test period, last 20% of time)
+
+| | Logistic regression | LightGBM |
+|---|---:|---:|
+| PR-AUC | 0.744 | 0.777 |
+| ROC-AUC | 0.982 | 0.908 |
+
+Threshold chosen on the validation period by cost (5 cost units per review, missed fraud costs its amount): **0.02**.
+
+At that threshold on the test period: 126 alerts, 58 of 75 frauds caught (precision 46.0%, recall 77.3%).
+Simulated test cost: **3,513** at the tuned LightGBM threshold, **3,241** at LightGBM's 0.5 threshold and **7,729** without alerts.
+
+For a second cost baseline, logistic regression used the same validation-only threshold procedure. Its validation cost was 4,944, compared with 4,386 for LightGBM. The validation rule selects **LightGBM**. Logistic regression's tuned test cost was **3,205**. The reported costs come from the simulation.
+
+Score PSI, train vs test: **0.008**. Most shifted features:
+
+| feature   |      psi | status   |
+|:----------|---------:|:---------|
+| V1        | 1.46331  | shifted  |
+| V3        | 1.06164  | shifted  |
+| V28       | 0.716206 | shifted  |
+| V11       | 0.442425 | shifted  |
+| V25       | 0.362998 | shifted  |
+
+![curves](results/curves.png)
+
+Verified on 284,807 public ULB transactions with sequential train, validation and test splits. Five tests passed. On the held-out block, the validation-selected LightGBM threshold was costlier than a fixed 0.5 threshold and the logistic policy. This test illustrates threshold instability across periods. More time periods are needed before choosing an alert policy.
 <!-- RESULTS:END -->
 
 ## Why PR-AUC and cost, not accuracy
@@ -47,4 +73,4 @@ tests/            unit tests and a synthetic end-to-end test
 
 ## Data
 
-Dal Pozzolo et al., *Calibrating Probability with Undersampling for Unbalanced Classification* (2015); dataset on OpenML (id 1597), originally from the ULB Machine Learning Group. Features V1–V28 are anonymised PCA components.
+Dal Pozzolo et al., *Calibrating Probability with Undersampling for Unbalanced Classification* (2015); [ULB dataset on Kaggle](https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud), originally from the ULB Machine Learning Group. Features V1–V28 are anonymised PCA components.
