@@ -17,6 +17,12 @@ A chronological fraud benchmark comparing model ranking, simulated review costs 
 
 [![GitHub Actions](https://github.com/cyril-doss14/card-fraud-drift-detector/actions/workflows/ci.yml/badge.svg)](https://github.com/cyril-doss14/card-fraud-drift-detector/actions/workflows/ci.yml) ![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB) [![MIT licence](https://img.shields.io/badge/Licence-MIT-28704A)](LICENSE)
 
+### Demo preview
+
+![Streamlit demo displaying the threshold cost curve and drift table](docs/demo.png)
+
+Install with `python -m pip install -r app/requirements.txt` and run `streamlit run app/streamlit_app.py`. The app uses the committed validation and test score exports. `make run` regenerates them. See [data provenance and licensing](app/data/README.md).
+
 ## Problem
 
 Choose an alert threshold that holds up across validation periods.

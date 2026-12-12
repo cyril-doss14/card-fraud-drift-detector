@@ -7,6 +7,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 from sklearn.metrics import average_precision_score, precision_recall_curve, roc_auc_score
 
 from .data import RAW, download, load, time_split
@@ -67,6 +68,17 @@ def main(df=None, review_cost=5.0, write_readme=True):
     }
     drift = drift_table(tr, te, FEATURES)
     drift.to_csv(OUT / "drift.csv", index=False)
+    if write_readme:
+        demo = Path("app/data")
+        demo.mkdir(parents=True, exist_ok=True)
+        for split, frame, lightgbm, logistic in (("validation", va, pv, pbv), ("test", te, pt, pb)):
+            pd.DataFrame({"y": frame["Class"], "amount": frame["Amount"],
+                          "p_lgbm": lightgbm, "p_logreg": logistic}).to_csv(
+                demo / f"{split}.csv.gz", index=False)
+        drift.to_csv(demo / "drift.csv", index=False)
+        (demo / "policy.json").write_text(json.dumps({
+            "LightGBM": t, "Logistic regression": tb, "review_cost": review_cost,
+        }, indent=2))
     (OUT / "metrics.json").write_text(json.dumps(m, indent=2))
 
     fig, ax = plt.subplots(1, 2, figsize=(11, 4))
