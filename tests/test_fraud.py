@@ -49,3 +49,13 @@ def test_end_to_end_on_synthetic(tmp_path, monkeypatch):
     m = run.main(df, write_readme=False)
     assert 0 <= m["pr_auc"]["lightgbm"] <= 1
     assert (tmp_path / "results" / "REPORT.md").exists()
+
+
+def test_threshold_stability_rejects_a_short_lived_cost_win():
+    from src.threshold import best_threshold, stable_threshold
+
+    y = [1, 0, 0, 0] * 4
+    scores = [0.2] * 16
+    amounts = [200, 1, 1, 1] + [6, 1, 1, 1] * 3
+    assert best_threshold(y, scores, amounts)[0] < 0.5
+    assert stable_threshold(y, scores, amounts)[0] == 0.5

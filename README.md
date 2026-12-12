@@ -1,45 +1,48 @@
-# Card-fraud detector with drift checks
+# Card Fraud Detection and Threshold Stability
 
-A gradient-boosted fraud model on real card transactions, with the alert threshold chosen by **cost** instead of a default 0.5, and a **PSI drift report** so you can see when the model's world has moved.
+A chronological fraud benchmark comparing model ranking, simulated review costs and score drift.
 
-It builds on the PSI monitoring from my credit-risk scorecard work and applies it to a fraud problem with a 0.17% positive rate.
+## Key results
 
-## What it does
+<!-- KEY:START -->
+| Metric | Value |
+|---|---:|
+| Selected LightGBM threshold | 0.50 |
+| Stability rule holdout cost | 3,241 |
+| Old pooled rule holdout cost | 3,513 |
+| LightGBM average precision | 0.777 |
+<!-- KEY:END -->
 
-1. **Data**: the public credit-card fraud dataset (284,807 transactions, 492 frauds) from the ULB Kaggle archive, downloaded automatically with the original Time column.
-2. **Split by time**, never at random: train on the first 60% of the two days, choose the threshold on the next 20%, score on the last 20%.
-3. **Models**: a class-weighted logistic regression baseline and LightGBM with `scale_pos_weight` for the imbalance.
-4. **Threshold by cost**: every alert costs £5 of analyst time; every missed fraud costs its transaction amount. The threshold that minimises total cost on the validation period is used on the test period.
-5. **Drift**: PSI for every feature and for the model score, train period vs test period (< 0.1 stable, 0.1–0.25 watch, > 0.25 shifted).
+![Holdout precision-recall and validation cost](results/curves.png)
 
-## Run it
+[![GitHub Actions](https://github.com/cyril-doss14/card-fraud-drift-detector/actions/workflows/ci.yml/badge.svg)](https://github.com/cyril-doss14/card-fraud-drift-detector/actions/workflows/ci.yml) ![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB) [![MIT licence](https://img.shields.io/badge/Licence-MIT-28704A)](LICENSE)
 
-```bash
-python -m venv .venv && source .venv/bin/activate
-make setup     # install requirements
-make data      # download the dataset to data/raw/
-make run       # train, evaluate, write results/ and update this README
-make test      # unit tests
-```
+## Problem
 
-Outputs: `results/metrics.json`, `results/drift.csv`, `results/curves.png`, `results/REPORT.md`.
+Choose an alert threshold that holds up across validation periods.
+
+## Data
+
+The [ULB card fraud dataset](https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud) supplies anonymised transactions, a time field and fraud labels.
+
+## Approach
+
+Train logistic regression and LightGBM on the earliest transactions. Divide validation into chronological blocks. Keep the standard threshold unless a candidate and its neighbours reduce simulated cost in every block by the required margin. Compare the stability rule with pooled tuning on the holdout.
 
 ## Results
 
 <!-- RESULTS:START -->
-### Results (test period, last 20% of time)
-
 | | Logistic regression | LightGBM |
 |---|---:|---:|
 | PR-AUC | 0.744 | 0.777 |
 | ROC-AUC | 0.982 | 0.908 |
 
-Threshold chosen on the validation period by cost (5 cost units per review, missed fraud costs its amount): **0.02**.
+The block-stability rule selected **0.50**. The previous pooled validation rule selected **0.02** and cost **3,513** on the same holdout. The cost model charges 5 units per review and the transaction amount per missed fraud.
 
-At that threshold on the test period: 126 alerts, 58 of 75 frauds caught (precision 46.0%, recall 77.3%).
-Simulated test cost: **3,513** at the tuned LightGBM threshold, **3,241** at LightGBM's 0.5 threshold and **7,729** without alerts.
+At that threshold on the test period: 71 alerts, 56 of 75 frauds caught (precision 78.9%, recall 74.7%).
+Simulated test cost: **3,241** at the stability-checked LightGBM threshold, **3,241** at LightGBM's 0.5 threshold and **7,729** without alerts.
 
-For a second cost baseline, logistic regression used the same validation-only threshold procedure. Its validation cost was 4,944, compared with 4,386 for LightGBM. The validation rule selects **LightGBM**. Logistic regression's tuned test cost was **3,205**. The reported costs come from the simulation.
+For a second cost baseline, logistic regression used the same validation-only stability rule. Its validation cost was 4,974, compared with 4,769 for LightGBM. The validation rule selects **LightGBM**. Logistic regression's tuned test cost was **3,867**. The reported costs come from the simulation.
 
 Score PSI, train vs test: **0.008**. Most shifted features:
 
@@ -50,27 +53,28 @@ Score PSI, train vs test: **0.008**. Most shifted features:
 | V28       | 0.716206 | shifted  |
 | V11       | 0.442425 | shifted  |
 | V25       | 0.362998 | shifted  |
-
-![curves](results/curves.png)
-
-Verified on 284,807 public ULB transactions with sequential train, validation and test splits. Five tests passed. On the held-out block, the validation-selected LightGBM threshold was costlier than a fixed 0.5 threshold and the logistic policy. This test illustrates threshold instability across periods. More time periods are needed before choosing an alert policy.
 <!-- RESULTS:END -->
 
-## Why PR-AUC and cost, not accuracy
+## What I'd do next
 
-With 0.17% fraud, a model that says "never fraud" is 99.8% accurate and useless. PR-AUC measures how well frauds are ranked above legitimate payments, and the cost view answers the question a fraud team actually asks: how many alerts can we afford, and what do we lose by missing the rest?
+Repeat on independent later transaction periods and under a range of review-cost assumptions.
 
-## Project layout
+## How to run
 
+The run downloads the public ULB archive if a CSV with the original time field is missing.
+
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+make setup
+make run
+make test
 ```
-src/data.py       download, load, time split
-src/model.py      logistic regression baseline, LightGBM
-src/threshold.py  cost function and threshold search
-src/drift.py      PSI and the drift table
-src/run.py        end-to-end run and report
-tests/            unit tests and a synthetic end-to-end test
-```
 
-## Data
+Metrics and charts go to `results/`. Runs update the results in this README.
 
-Dal Pozzolo et al., *Calibrating Probability with Undersampling for Unbalanced Classification* (2015); [ULB dataset on Kaggle](https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud), originally from the ULB Machine Learning Group. Features V1–V28 are anonymised PCA components.
+## What I learned
+
+- I learned that the minimum of a pooled validation curve can overfit a short window.
+- I compare against the default policy in each time block before changing the threshold.
+- I report ranking quality and alert costs separately because they answer different questions.

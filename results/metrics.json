@@ -14,25 +14,27 @@
     "lightgbm": 0.9083003146588852
   },
   "threshold": {
-    "chosen_on_valid": 0.02,
-    "review_cost_gbp": 5.0
+    "chosen_on_valid": 0.5,
+    "pooled_validation_threshold": 0.02,
+    "review_cost": 5.0
   },
   "test_at_threshold": {
-    "alerts": 126,
-    "fraud_caught": 58,
+    "alerts": 71,
+    "fraud_caught": 56,
     "fraud_total": 75,
-    "precision": 0.4603174603174603,
-    "recall": 0.7733333333333333,
-    "cost_gbp": 3512.9100000000003,
+    "precision": 0.7887323943661971,
+    "recall": 0.7466666666666667,
+    "cost_gbp": 3241.1299999999997,
     "cost_at_0_5_gbp": 3241.1299999999997,
+    "pooled_threshold_test_cost": 3512.9100000000003,
     "cost_no_model_gbp": 7729.26
   },
   "policy_comparison": {
     "selected_on_validation": "LightGBM",
-    "lightgbm_validation_cost": 4385.889999999999,
-    "logreg_validation_cost": 4944.09,
-    "logreg_validation_threshold": 0.99,
-    "logreg_test_cost": 3205.0499999999997
+    "lightgbm_validation_cost": 4769.1,
+    "logreg_validation_cost": 4973.71,
+    "logreg_validation_threshold": 0.88,
+    "logreg_test_cost": 3867.28
   },
   "score_psi_train_vs_test": 0.007893900470866964
 }
